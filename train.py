@@ -29,33 +29,26 @@ def read_s3_csv(bucket, key):
         return pd.read_csv(body)
 
 
-def main():
-    s3_bucket = os.getenv("S3_BUCKET", "mlops26-course-bucket")
-    s3_key = os.getenv("S3_KEY", "prepared/listings.csv")
-    model_path = Path(os.getenv("MODEL_DIR", ".")) / "model.pkl"
+NUMERIC_FEATURES = [
+    "latitude",
+    "longitude",
+    "accommodates",
+    "bathrooms",
+    "bedrooms",
+    "beds",
+    "minimum_nights"
+]
 
-    df = read_s3_csv(s3_bucket, s3_key)
+CATEGORICAL_FEATURES = [
+    "neighbourhood_cleansed",
+    "property_type",
+    "room_type"
+]
+
+
+def split_data(df):
     df = df.drop_duplicates().reset_index(drop=True)
-
-    print("Размер датасета:", df.shape)
-
-    numeric_features = [
-        "latitude",
-        "longitude",
-        "accommodates",
-        "bathrooms",
-        "bedrooms",
-        "beds",
-        "minimum_nights"
-    ]
-
-    categorical_features = [
-        "neighbourhood_cleansed",
-        "property_type",
-        "room_type"
-    ]
-
-    features = numeric_features + categorical_features
+    features = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 
     X = df[features]
     y = df["price"]
@@ -76,53 +69,67 @@ def main():
 
     y_train = y.iloc[train_idx]
     y_test = y.iloc[test_idx]
+    return X_train, X_test, y_train, y_test
 
-    print("X_train:", X_train.shape)
-    print("X_test:", X_test.shape)
 
+def build_pipeline(**model_params):
     preprocessor = ColumnTransformer(
         transformers=[
             (
                 "num",
                 SimpleImputer(strategy="median"),
-                numeric_features
+                NUMERIC_FEATURES
             ),
             (
                 "cat",
                 OneHotEncoder(handle_unknown="ignore"),
-                categorical_features
+                CATEGORICAL_FEATURES
             )
         ]
     )
 
-    model = RandomForestRegressor(
-        n_estimators=100,
-        random_state=42,
-        n_jobs=-1
-    )
+    params = {"n_estimators": 100, "random_state": 42, "n_jobs": -1}
+    params.update(model_params)
+    model = RandomForestRegressor(**params)
 
-    pipeline = Pipeline(
+    return Pipeline(
         steps=[
             ("preprocessor", preprocessor),
             ("model", model)
         ]
     )
 
-    pipeline.fit(X_train, y_train)
-    y_pred = pipeline.predict(X_test)
 
-    mae = mean_absolute_error(y_test, y_pred)
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-    r2 = r2_score(y_test, y_pred)
+def evaluate(y_true, y_pred):
+    return {
+        "mae": mean_absolute_error(y_true, y_pred),
+        "rmse": float(np.sqrt(mean_squared_error(y_true, y_pred))),
+        "r2": r2_score(y_true, y_pred),
+    }
 
-    print(f"MAE: {mae:.4f}")
-    print(f"RMSE: {rmse:.4f}")
-    print(f"R²: {r2:.4f}")
 
+def save_pipeline(pipeline, model_path):
     model_path.parent.mkdir(parents=True, exist_ok=True)
     with model_path.open("wb") as model_file:
         pickle.dump(pipeline, model_file)
 
+
+def main():
+    s3_bucket = os.getenv("S3_BUCKET", "mlops26-course-bucket")
+    s3_key = os.getenv("S3_KEY", "prepared/listings.csv")
+    model_path = Path(os.getenv("MODEL_DIR", ".")) / "model.pkl"
+
+    df = read_s3_csv(s3_bucket, s3_key)
+    X_train, X_test, y_train, y_test = split_data(df)
+    print("X_train:", X_train.shape)
+    print("X_test:", X_test.shape)
+
+    pipeline = build_pipeline()
+    pipeline.fit(X_train, y_train)
+    for name, value in evaluate(y_test, pipeline.predict(X_test)).items():
+        print(f"{name.upper()}: {value:.4f}")
+
+    save_pipeline(pipeline, model_path)
     print("Модель сохранена:", model_path)
 
 

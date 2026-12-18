@@ -4,3 +4,7 @@ secretkeys.py
 __pycache__/
 .ipynb_checkpoints/
 model.pkl
+
+.pytest_cache/
+mlflow.db*
+mlruns/
