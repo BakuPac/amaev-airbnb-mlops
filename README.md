@@ -128,3 +128,31 @@ docker compose up --build
 Отправьте `POST /predict` через Swagger UI по адресу `http://localhost:8000/docs` 
 
 Успешный ответ имеет статус HTTP 200 и содержит числовое поле `prediction` с прогнозом цены.
+
+## ДЗ2
+
+Для установки зависимостей используйте Python 3.12.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+### MLflow
+
+Откройте `03_mlflow.ipynb` из корня проекта и выполните все ячейки в том же окружении. Ноутбук читает настройки S3 из переменных окружения или локального файла `.env`. MLflow хранит метаданные и артефакты локально. Последняя ячейка сравнивает две модели по MAE, RMSE и R^2 на общей тестовой выборке.
+
+### Тесты и GitHub Actions
+
+```powershell
+python -m pytest
+```
+
+Тесты используют небольшие локальные данные, подменяют клиент S3 и обращаются к API через FastAPI TestClient. GitHub Actions запускает тесты при push и pull request.
+
+### Streamlit
+
+```powershell
+streamlit run app.py
+```
+
+Загрузите CSV с числовым столбцом `prediction`. Для сравнения загрузите оба файла из `examples/` в соответствующие поля. Примеры содержат демонстрационные значения.
