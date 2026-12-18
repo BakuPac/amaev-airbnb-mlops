@@ -1,0 +1,10 @@
+-r requirements-model.txt
+altair
+boto3
+fastapi
+httpx
+ipykernel
+mlflow>=3,<4
+pytest
+python-dotenv
+streamlit
